@@ -116,7 +116,14 @@ async function gh(c, path, opt = {}) {
   const r = await fetch(url, { ...opt, headers: { ...hdr(c), "Content-Type": "application/json" } });
   if (r.status === 404 && !opt.method) return null;
   if (!r.ok) throw new Error("গিটহাব ত্রুটি " + r.status + (r.status === 401 || r.status === 403 ? " — টোকেনের অনুমতি (Contents: Read and write) যাচাই করুন।" : ""));
-  return r.json();
+  const data = await r.json();
+  // ১ MB-এর বড় ফাইলে content ফাঁকা আসে, তাই blob API থেকে আনা হয়
+  if (!opt.method && data.encoding === "none") {
+    const b = await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}/git/blobs/${data.sha}`, { headers: hdr(c) });
+    if (!b.ok) throw new Error("বড় ফাইল পড়া যায়নি: " + b.status);
+    data.content = (await b.json()).content;
+  }
+  return data;
 }
 async function readNews(c) {
   const f = await gh(c, "news.json");
